@@ -510,7 +510,7 @@ impl<T: 'static + ?Sized> RwLock<T> {
         where F: FnOnce(RwLockReadGuard<T>) -> B + Send + 'static,
               B: Future<Output = R> + Send + 'static,
               R: Send + 'static,
-              T: Send
+              T: Send + Sync
     {
         let jh = tokio::spawn({
             let fut = self.read();
@@ -600,7 +600,7 @@ impl<T: 'static + ?Sized> RwLock<T> {
         where F: FnOnce(RwLockWriteGuard<T>) -> B + Send + 'static,
               B: Future<Output = R> + Send + 'static,
               R: Send + 'static,
-              T: Send
+              T: Send + Sync
     {
         let jh = tokio::spawn({
             let fut = self.write();
@@ -655,10 +655,20 @@ impl<T: 'static + ?Sized> RwLock<T> {
     }
 }
 
-// Clippy doesn't like the Arc within Inner.  But the access rules of the RwLock
-// make it safe to send.  std::sync::RwLock has the same Send impl
+// Clones share one lock, so a RwLock can be reached from several threads at
+// once, and read guards hand out &T.  Sending therefore needs T: Sync as well
+// as T: Send.  std::sync::RwLock only needs T: Send because it has one owner.
+/// A `RwLock` whose contents are `Send` but not `Sync` cannot be sent, because
+/// a clone left behind would let two threads share a `&T`.
+///
+/// ```compile_fail
+/// use futures_locks::RwLock;
+/// use std::cell::Cell;
+/// fn assert_send<T: Send>() {}
+/// assert_send::<RwLock<Cell<u32>>>();
+/// ```
 #[allow(clippy::non_send_fields_in_send_ty)]
-unsafe impl<T: ?Sized + Send> Send for RwLock<T> {}
+unsafe impl<T: ?Sized + Send + Sync> Send for RwLock<T> {}
 unsafe impl<T: ?Sized + Send + Sync> Sync for RwLock<T> {}
 
 // LCOV_EXCL_START

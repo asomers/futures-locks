@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+
+- `RwLock`'s `Send` impl requires `T: Sync` as well as `T: Send`, and the
+  `with_read` and `with_write` methods require `T: Sync`.  Clones of a
+  `RwLock` share one lock, so a `Send` but `!Sync` value could be accessed
+  from two threads at once.  This is a breaking change for `T: Send` only
+  payloads.
+
 ### Changed
 
 - MSRV has been raised to 1.65.0, due to the futures-util crate yanking all
